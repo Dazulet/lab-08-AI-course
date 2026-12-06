@@ -165,7 +165,7 @@ def _check_resume_settings(saved: Settings, given: dict[str, float | int | None]
 
 
 def _fail(message: str, code: int = 1) -> int:
-    print(f"{PROG.split()[-1]}: error: {message}", file=sys.stderr)
+    print(f"shoplearn: error: {message}", file=sys.stderr)
     return code
 
 

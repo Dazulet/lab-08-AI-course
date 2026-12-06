@@ -229,7 +229,7 @@ def _settings(obj: Any) -> Settings:
 def _rows(obj: Any, shape: tuple[int, int], name: str) -> list[list[Any]]:
     if (not isinstance(obj, list) or len(obj) != shape[0]
             or any(not isinstance(row, list) or len(row) != shape[1] for row in obj)):
-        raise CheckpointError(f"{name} must be a {shape[0]} x {shape[1]} table")
+        raise CheckpointError(f"{name} must be a table of {shape[0]} x {shape[1]} values")
     return obj
 
 
