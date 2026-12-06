@@ -1,0 +1,9 @@
+# Exact versions, tested with Python 3.12. Install with: python -m pip install -r requirements.txt
+numpy==2.5.5
+pytest==9.2.0
+# pytest's own dependencies, pinned too so a fresh environment gets the same set
+iniconfig==2.3.1
+packaging==26.4
+pluggy==1.7.0
+Pygments==2.21.0
+colorama==0.4.6; sys_platform == "win32"

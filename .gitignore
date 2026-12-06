@@ -4,3 +4,6 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .DS_Store
+# checkpoints and other files the program writes (the repository has no JSON files of its own)
+/*.json
+*.tmp
