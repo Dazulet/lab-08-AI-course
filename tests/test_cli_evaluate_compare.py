@@ -97,7 +97,7 @@ def test_compare_numbers_equal_compare_strategies(compared):
     direct = compare_strategies(params, 0.95, backup=bellman_backup, choose_action=epsilon_greedy,
                                 update=q_update, q_steps=300, seeds=(0, 1))
     assert compared["optimum"] == direct.optimum
-    for printed, row in zip(compared["routes"], direct.rows()):
+    for printed, row in zip(compared["routes"], direct.rows(), strict=True):
         assert printed.keys() == row.keys()
         for key in row:
             if key != "seconds_per_run":  # wall-clock time differs from run to run
