@@ -15,12 +15,14 @@ more days runs exactly the same arithmetic as one run of A + B days.
 from __future__ import annotations
 
 import hashlib
+import math
 from dataclasses import dataclass
 
 import numpy as np
 
-from lab08_core import InventoryEnv, ShopParams, legal_mask
-from shoplearn.learners import epsilon_greedy, q_update
+from lab08_core import (InventoryEnv, ShopParams, greedy_policy, legal_mask, run_value_iteration,
+                        score_policy)
+from shoplearn.learners import bellman_backup, epsilon_greedy, q_update
 
 GAMMA = 0.95
 DEFAULT_ALPHA = 0.5
@@ -133,3 +135,23 @@ def q_sha256(q: np.ndarray) -> str:
     """The fingerprint of a table, as the README defines it."""
     return hashlib.sha256(np.ascontiguousarray(q, dtype="<f8").tobytes()).hexdigest()
 
+
+def evaluate(run: TrainingState) -> dict:
+    """The answer of ``evaluate``: settings, greedy policy, its score, the optimum, the hash."""
+    params = run.settings.params
+    policy = greedy_policy(run.q, run.mask)
+    score = score_policy(params, policy, run.settings.gamma)
+    optimum = run_value_iteration(params, run.settings.gamma, bellman_backup).score
+    for name, value in (("score", score), ("optimum", optimum)):
+        if not math.isfinite(value):
+            raise ValueError(f"{name} is not a finite number")
+    return {
+        "days_trained": run.days_trained,
+        "fee": run.settings.fee,
+        "seed": run.settings.seed,
+        "score": score,
+        "optimum": optimum,
+        "regret": optimum - score,
+        "policy": [int(order) for order in policy.probs.argmax(axis=1)],
+        "q_sha256": q_sha256(run.q),
+    }

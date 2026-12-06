@@ -8,13 +8,16 @@ non-zero exit code, never with a traceback, and never with a written ``--out``.
 from __future__ import annotations
 
 import argparse
+import json
 import math
 import sys
 from collections.abc import Callable, Sequence
 
+from lab08_core import ShopParams, compare_strategies
 from shoplearn import checkpoint
-from shoplearn.training import (DEFAULT_ALPHA, DEFAULT_EPSILON, DEFAULT_HALF_LIFE, Settings,
-                                start_training, train_days)
+from shoplearn.learners import bellman_backup, epsilon_greedy, q_update
+from shoplearn.training import (DEFAULT_ALPHA, DEFAULT_EPSILON, DEFAULT_HALF_LIFE, GAMMA,
+                                Settings, evaluate, start_training, train_days)
 
 PROG = "python -m shoplearn"
 
@@ -86,6 +89,24 @@ def build_parser() -> argparse.ArgumentParser:
     train.add_argument("--epsilon", type=epsilon_value, metavar="E",
                        help=f"exploration rate in [0, 1], default {DEFAULT_EPSILON}")
     train.set_defaults(handler=cmd_train)
+
+    evaluate_cmd = commands.add_parser(
+        "evaluate", help="print one JSON object describing a checkpoint",
+        description="Score the greedy policy of a checkpoint against the optimum.")
+    evaluate_cmd.add_argument("file", metavar="FILE", help="checkpoint written by train")
+    evaluate_cmd.set_defaults(handler=cmd_evaluate)
+
+    compare = commands.add_parser(
+        "compare", help="run the three Lab 07 routes and print one JSON object",
+        description="Order-up-to sweep, value iteration and Q-learning on one shop, "
+                    "with seeds 0 .. K-1 (compare_strategies of lab08_core).")
+    compare.add_argument("--fee", type=non_negative_int, required=True,
+                         help="delivery fee in tenge, integer >= 0")
+    compare.add_argument("--days", type=positive_int, required=True,
+                         help="days of Q-learning per seed, integer >= 1")
+    compare.add_argument("--n-seeds", type=at_least_two, required=True, metavar="K",
+                         help="number of seeds (0 .. K-1), integer >= 2")
+    compare.set_defaults(handler=cmd_compare)
     return parser
 
 
@@ -107,6 +128,23 @@ def cmd_train(args: argparse.Namespace) -> int:
     train_days(run, args.days)
     checkpoint.save(run, args.out)
     print(f"trained {args.days} days ({run.days_trained} in total), wrote {args.out}")
+    return 0
+
+
+def cmd_evaluate(args: argparse.Namespace) -> int:
+    report = evaluate(checkpoint.load(args.file))
+    print(json.dumps(report, allow_nan=False))
+    return 0
+
+
+def cmd_compare(args: argparse.Namespace) -> int:
+    params = ShopParams(order_fixed_cost=args.fee)
+    result = compare_strategies(params, GAMMA, backup=bellman_backup,
+                                choose_action=epsilon_greedy, update=q_update,
+                                q_steps=args.days, seeds=tuple(range(args.n_seeds)))
+    report = {"fee": args.fee, "days": args.days, "n_seeds": args.n_seeds,
+              "optimum": result.optimum, "routes": result.rows()}
+    print(json.dumps(report, allow_nan=False))
     return 0
 
 
