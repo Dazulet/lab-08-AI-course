@@ -1,205 +1,249 @@
-# Lab 08 — The learner that remembers, and the repository that proves it
+# shoplearn: a shop learner that remembers
 
-Content: Reinforcement Learning · Narxoz University
+[![tests](https://github.com/Dazulet/lab-08-AI-course/actions/workflows/tests.yml/badge.svg)](https://github.com/Dazulet/lab-08-AI-course/actions/workflows/tests.yml)
 
-In Lab 07 your learner lived inside a notebook: it learned, printed a table, and forgot everything when the
-session ended. In this lab you turn it into **a program somebody else can run**. It stops, **remembers what it
-learned**, continues in a new session exactly where it was, and lives in a repository that shows it works.
+Lab 08 of the Reinforcement Learning course (Narxoz University).
 
-There is no new algorithm. What is new is the engineering, and the repository is marked together with the
-behaviour.
+`shoplearn` is a command-line program that trains a tabular Q-learner on the one-product shop
+from Lab 07. It can stop, save everything it has learned to a checkpoint file, and continue
+later in a new process **exactly** where it stopped: training 1000 days and then 3000 more
+gives the same Q-table, bit for bit, as training 4000 days in one go. It does not replay the
+first 1000 days.
 
-**Due: Thursday 10 December 2026, 23:59 (Asia/Almaty).** 15 points.
+The shop, the scoring rule and the three Lab 07 routes come from `lab08_core.py` (supplied by
+the instructor, unchanged). The three learner functions (`bellman_backup`, `epsilon_greedy`,
+`q_update`) come from my Lab 07 work and live in `shoplearn/learners.py`.
 
-**No API key. No GPU. No cost.** There is no notebook in this lab: you need Python and git on your own computer.
-**Use Python 3.12**: your program is checked with it, so your pinned versions must install on it. The
-instructor's reference solution was run with Python 3.12 on an Apple-silicon Mac.
+## Requirements
 
-## Setup
+- Python **3.12**
+- git
+- No GPU, no API key, no internet after installation.
 
-1. Press **Use this template** → *Create a new repository*, choose **Public**, and give it a name such as
-   `lab-08-AI-course`. Do **not** fork this repository.
-   ([GitHub: creating a repository from a template](https://docs.github.com/en/repositories/creating-and-managing-repositories/creating-a-repository-from-a-template))
-2. Clone your new repository.
-3. **Commit as you work.** The history is part of what is marked; one large commit at the end shows no history.
+## Installation (fresh clone)
 
-## What you bring
+macOS / Linux:
 
-Your three functions from Lab 07, with the same signatures:
-
-```python
-bellman_backup(p_next, reward, mask, v, gamma) -> np.ndarray
-epsilon_greedy(q, state, epsilon, mask, rng) -> int
-q_update(q, state, action, reward, next_state, alpha, gamma, mask) -> None
+```bash
+git clone https://github.com/Dazulet/lab-08-AI-course.git
+cd lab-08-AI-course
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-They go into the module **`shoplearn/learners.py`**, importable as `shoplearn.learners`. Test them with
-`check_bellman_backup` and `check_q_learning` from `lab08_core` before you build anything on them.
+Windows (PowerShell):
 
-## What is supplied
+```powershell
+git clone https://github.com/Dazulet/lab-08-AI-course.git
+cd lab-08-AI-course
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
 
-`lab08_core.py` is the Lab 07 file with **one addition**: `InventoryEnv.get_state()` and
-`InventoryEnv.set_state()`, which return and restore everything the shop needs to continue (a round trip through
-JSON is fine). Keep the file unchanged; you may move it into your package.
+`requirements.txt` pins every package with `==` (numpy, pytest and pytest's own dependencies).
+The package does not need to be installed: run all commands below **from the repository
+root**, with the virtual environment active.
 
-## The program
+## Quick start
 
-A package `shoplearn`, run as `python -m shoplearn`. The discount factor is γ = 0.95 everywhere.
+Train for 1000 days, continue the same run for 3000 more days, then train 4000 days in one go
+to compare:
 
-### train
+```bash
+python -m shoplearn train --fee 100 --days 1000 --seed 0 --out checkpoint.json
+python -m shoplearn train --fee 100 --days 3000 --seed 0 --resume checkpoint.json --out resumed.json
+python -m shoplearn train --fee 100 --days 4000 --seed 0 --out full.json
+```
+
+Evaluate both results:
+
+```bash
+python -m shoplearn evaluate resumed.json
+python -m shoplearn evaluate full.json
+```
+
+Both commands print the same line (this output was printed by the program):
+
+```json
+{"days_trained": 4000, "fee": 100, "seed": 0, "score": 6794.777384960859, "optimum": 7123.273024627363, "regret": 328.49563966650385, "policy": [5, 5, 1, 0, 0, 0, 1, 1, 0, 0, 0], "q_sha256": "be49cc97020f9149a122f1d349404202d829433dee3d660544c4912dfe082bf5"}
+```
+
+The `q_sha256` values are equal, so the resumed table and the one-run table are the same bytes.
+In fact `resumed.json` and `full.json` are identical files.
+
+Compare the three Lab 07 routes:
+
+```bash
+python -m shoplearn compare --fee 200 --days 3000 --n-seeds 3
+```
+
+Output (formatted here for reading; the program prints one line):
+
+```json
+{"fee": 200, "days": 3000, "n_seeds": 3, "optimum": 6065.478214693592,
+ "routes": [
+  {"route": "order-up-to sweep", "runs": 3, "score_mean": 5082.209944751382, "score_sd": 0.0,
+   "score_min": 5082.209944751382, "score_max": 5082.209944751382,
+   "regret_mean": 983.2682699422103, "env_steps": 33000, "backups": 0,
+   "seconds_per_run": 0.6277174000279047},
+  {"route": "value iteration", "runs": 1, "score_mean": 6065.478214693592, "score_sd": 0.0,
+   "score_min": 6065.478214693592, "score_max": 6065.478214693592, "regret_mean": 0.0,
+   "env_steps": 0, "backups": 24882, "seconds_per_run": 0.015543699963018298},
+  {"route": "Q-learning", "runs": 3, "score_mean": 5499.298074367701,
+   "score_sd": 222.80583972877596, "score_min": 5317.837876702041,
+   "score_max": 5747.97306775113, "regret_mean": 566.1801403258914, "env_steps": 3000,
+   "backups": 3000, "seconds_per_run": 0.12101306667318568}]}
+```
+
+`seconds_per_run` is wall-clock time, so it changes from run to run; all other numbers are the
+same every time.
+
+## Commands
+
+### `train`
 
 ```
 python -m shoplearn train --fee F --days N --seed S --out FILE [--resume FILE]
                           [--alpha A] [--half-life H] [--epsilon E]
 ```
 
-| argument | meaning | allowed |
-|---|---|---|
-| `--fee` | delivery fee (`order_fixed_cost`) | integer ≥ 0 |
-| `--days` | days to train **in this run** | integer ≥ 1 |
-| `--seed` | seed of the run | integer ≥ 0 |
-| `--alpha` | first step size, default 0.5 | in (0, 1] |
-| `--half-life` | step-size half-life in visits, default 50 | > 0, `inf` allowed |
-| `--epsilon` | exploration, default 0.2 | in [0, 1] |
+| argument | meaning | allowed | default |
+|---|---|---|---|
+| `--fee` | delivery fee in tenge (`order_fixed_cost`) | integer ≥ 0 | required |
+| `--days` | days to train **in this run** | integer ≥ 1 | required |
+| `--seed` | seed of the run | integer ≥ 0 | required |
+| `--out` | checkpoint file to write (may be the same file as `--resume`) | path | required |
+| `--resume` | checkpoint to continue from | path | none |
+| `--alpha` | first step size | (0, 1] | 0.5 |
+| `--half-life` | step-size half-life in visits | > 0, `inf` allowed | 50 |
+| `--epsilon` | exploration rate | [0, 1] | 0.2 |
 
-- **Without `--resume`**, the table Q must be the one the loop of `run_q_learning` would produce for the same
-  fee, seed, days and settings, using your three functions. Read that function in `lab08_core.py`: the seeds,
-  the step-size schedule and the end of a 100-day episode all matter.
-- **With `--resume`**, the program continues from the saved state for N more days and writes the new state to
-  `--out` (which may be the same file). Training A days and then resuming for B days must give **the same
-  table, bit for bit**, as training A + B days in one go, for any A and B.
-- **Resuming must not replay the earlier days.** The point is that the program remembers.
-- With `--resume`, `--fee` and `--seed` must still be given and must match the file. `--alpha`, `--half-life`
-  and `--epsilon` are optional then (the saved values apply), and if given they must match. A mismatch is an
-  error.
+The discount factor is always γ = 0.95.
 
-The file format of the checkpoint is your choice.
+- Without `--resume` the program starts a new run. The Q-table is exactly the table that the
+  loop of `run_q_learning` in `lab08_core.py` produces for the same fee, seed, days and settings.
+- With `--resume` it loads the checkpoint and plays `--days` **more** days. `--fee` and `--seed`
+  must be given and must match the checkpoint. `--alpha`, `--half-life` and `--epsilon` are
+  optional; the saved values are used, and if you give them they must match.
 
-### evaluate
+On success `train` prints one short line, for example
+`trained 3000 days (4000 in total), wrote resumed.json`.
+
+### `evaluate`
 
 ```
 python -m shoplearn evaluate FILE
 ```
 
-prints **exactly one JSON object** on standard output, with at least these keys:
+Prints exactly one JSON object on standard output and nothing else:
 
 | key | value |
 |---|---|
 | `days_trained` | total days over all sessions |
 | `fee`, `seed` | the settings saved in the checkpoint |
-| `score` | `score_policy` of the greedy policy of the table (`greedy_policy`: ties go to the smaller order) |
-| `optimum` | the score of value iteration run with your `bellman_backup` |
+| `score` | `score_policy` of the greedy policy of the table (ties go to the smaller order) |
+| `optimum` | score of value iteration run with our `bellman_backup` |
 | `regret` | `optimum - score` |
-| `policy` | list of 11 integers: the order for stock 0, 1, …, 10 |
-| `q_sha256` | `hashlib.sha256(np.ascontiguousarray(q, dtype="<f8").tobytes()).hexdigest()`, where `q` has shape (11, 11) and holds `-np.inf` for orders that do not fit |
+| `policy` | 11 integers: the order for stock 0, 1, …, 10 |
+| `q_sha256` | `hashlib.sha256(np.ascontiguousarray(q, dtype="<f8").tobytes()).hexdigest()` |
 
-### compare
+### `compare`
 
 ```
 python -m shoplearn compare --fee F --days N --n-seeds K
 ```
 
-runs the three routes of Lab 07 with `compare_strategies` (Q-learning gets N days, the seeds are 0 … K−1 with
-K ≥ 2, the sweep keeps its default) and prints one JSON object:
+Runs `compare_strategies` from `lab08_core.py` with our three functions: Q-learning gets N
+days, the seeds are 0 … K−1 (K ≥ 2), the sweep keeps its default. Prints one JSON object with
+`fee`, `days`, `n_seeds`, `optimum` and `routes`; `routes` is `Comparison.rows()` unchanged
+(routes `order-up-to sweep`, `value iteration`, `Q-learning`).
 
-```json
-{"fee": 200, "days": 3000, "n_seeds": 3, "optimum": 0.0,
- "routes": [{"route": "order-up-to sweep", "runs": 3, "regret_mean": 0.0, "score_sd": 0.0}]}
+## The checkpoint file
+
+A checkpoint is a small, versioned JSON file (`"format": "shoplearn-checkpoint"`,
+`"version": 1`). It holds the settings, the number of days trained, the Q-table, the visit
+counts, the shop state (stock, day of the episode, demand generator) and the state of the
+exploration generator, plus the SHA-256 of the table. Orders that do not fit on the shelf have
+`-inf` in the table; JSON has no infinity, so the file stores `null` there. `DESIGN.md` explains
+every field.
+
+Checkpoints are written **atomically**: the program writes a temporary file in the same folder
+and then replaces `--out` in one step, so a crash never leaves half a file. Checkpoint files are
+not committed (`.gitignore` ignores `*.json` in the repository root).
+
+## When something is wrong
+
+| problem | exit code | example message on standard error |
+|---|---|---|
+| missing or invalid argument | 2 | `python -m shoplearn train: error: argument --days: must be an integer >= 1, got 0` |
+| missing checkpoint | 1 | `shoplearn: error: checkpoint not found: nope.json` |
+| damaged or truncated checkpoint | 1 | `shoplearn: error: ckpt.json: damaged or truncated checkpoint (not valid JSON: ...)` |
+| other format version | 1 | `shoplearn: error: ckpt.json: unsupported checkpoint version 2 (this program reads version 1)` |
+| edited table | 1 | `shoplearn: error: ckpt.json: the table does not match its q_sha256: the file was changed` |
+| resume with other settings | 1 | `shoplearn: error: resume settings do not match the checkpoint: --fee 200 but the checkpoint has 100` |
+| `--out` cannot be written | 1 | the operating system's reason and the path |
+
+In every error case the program prints no Python traceback, writes nothing to standard output,
+does not create `--out`, and leaves an existing `--out` file unchanged.
+
+## Tests
+
+```bash
+python -m pytest
 ```
 
-with one entry per route, named as in `Comparison.rows()` (the numbers above are placeholders).
+There are 154 tests. They take about 50 seconds on a Windows laptop (most of the time is
+starting new Python processes for the end-to-end tests). They check:
 
-### When something is wrong
+- the instructor's `check_bellman_backup` and `check_q_learning` on our functions;
+- that a run's Q-table equals the table of `lab08_core.run_q_learning`, bit for bit;
+- that training split into pieces (1+99, 99+1, 100+1, 101+99, 1000+3000 days and more), with
+  each piece in a **separate process**, gives the same table, the same `q_sha256` and even the
+  same checkpoint file as one run;
+- that the restored generators produce the same random numbers as the originals;
+- every number of `evaluate` and `compare` against `lab08_core` directly;
+- every error case above: exit code, message, no traceback, no `--out` file, old file kept;
+- that the same command gives the same file twice.
 
-In each of these cases the program **exits with a non-zero code, prints a short message on standard error that
-says what is wrong, shows no Python traceback, and does not write `--out`**:
+GitHub Actions (`.github/workflows/tests.yml`) runs the same tests with Python 3.12 on every
+push. The badge at the top shows the result of the last run.
 
-- a checkpoint that is missing, damaged (a truncated file, too) or of a format version your code does not read;
-- an argument that is missing or outside the allowed range;
-- a resume whose settings do not match the checkpoint.
-
-### Same input, same output
-
-The same command gives the same table every time.
-
-## What your repository must contain
-
-- **Your own `README.md`**, replacing this one (this text stays on the template repository). A stranger who
-  follows it, from a fresh clone, must reach a trained and evaluated policy: give the exact commands, including
-  the one that runs your tests.
-- **Pinned dependencies**, installable from the repository root in one of two ways: `uv sync` (commit
-  `uv.lock`; [uv projects](https://docs.astral.sh/uv/guides/projects/)) or `pip install -r requirements.txt`
-  in a fresh virtual environment (exact `==` versions; add the line `-e .` if your layout needs your package
-  installed). After either, `python -m shoplearn` (with uv: `uv run python -m shoplearn`) must work from the
-  repository root.
-- **Tests** that would catch a regression, above all in the part that remembers.
-- **A CI workflow** that runs your tests on **every push**
-  ([GitHub Actions quickstart](https://docs.github.com/en/actions/get-started/quickstart),
-  [Python in GitHub Actions](https://docs.github.com/en/actions/tutorials/build-and-test-code/python)).
-- **An incremental history** whose commit messages say what changed. Use branches or pull requests where they
-  serve a purpose.
-- **`DESIGN.md`**: the template in this repository, filled in.
-
-A layout that works (not required):
+## Project structure
 
 ```
-README.md   DESIGN.md   pyproject.toml (or requirements.txt)   lab08_core.py
-shoplearn/  __init__.py  __main__.py  learners.py  …
-tests/
-.github/workflows/
+.
+├── lab08_core.py              the shop, the three routes and the checks (supplied, unchanged)
+├── shoplearn/
+│   ├── __init__.py
+│   ├── __main__.py            entry point for python -m shoplearn
+│   ├── cli.py                 argparse commands and error handling
+│   ├── learners.py            bellman_backup, epsilon_greedy, q_update from Lab 07
+│   ├── training.py            the run_q_learning loop, split into start / train days; evaluate
+│   └── checkpoint.py          JSON checkpoint: save (atomic) and load (checked)
+├── tests/
+│   ├── conftest.py            reference oracle (run_q_learning) and CLI runner
+│   ├── test_learners.py
+│   ├── test_training.py
+│   ├── test_checkpoint.py
+│   ├── test_cli_train.py
+│   ├── test_cli_evaluate_compare.py
+│   └── test_failures.py
+├── .github/workflows/tests.yml
+├── requirements.txt           pinned dependencies
+├── pytest.ini
+├── README.md
+└── DESIGN.md                  design notes and AI-use declaration
 ```
 
-Do not commit your virtual environment, caches or checkpoint files.
+## Limitations
 
-## What you hand in
-
-Submit in Canvas the URL of your **last commit** (`https://github.com/<you>/<repository>/commit/<sha>`). That
-commit is the one that is marked. The repository must stay public until grades are posted. Late commits are
-flagged, not hidden.
-
-Your program is checked by running it against the contract above, from a fresh clone, by a script you do not
-have. Your own tests are how you find out before that.
-
-## What is assessed
-
-The whole assignment (100 %) is evidence for ABET Performance Indicator **PI 2.2 Implementation**: *implements a
-computing-based solution using appropriate tools, technologies, and programming practices*.
-
-| Dimension | Weight | Points | Where the evidence is |
-|---|---|---|---|
-| Functional Implementation Against Requirements | 35 % | 5.25 | the program, run against the contract above |
-| Version Control and Development Practice | 25 % | 3.75 | commit history, repository layout, pins, your `README.md` |
-| Selection and Use of Tools and Technologies | 20 % | 3 | `DESIGN.md` §2 and how the code uses what you chose |
-| Code Quality, Testing and Automation | 20 % | 3 | tests, CI runs on GitHub, error handling, readable code |
-
-Each dimension is placed at one of four levels by the share of its marks you earn: **Exemplary** from 90 %,
-**Satisfactory** from 70 %, **Developing** from 50 %, **Unsatisfactory** below 50 %. The dimensions, weights and
-level descriptions are those of the ABET PI assessment document for CSS-4007, task HW5, p. 4. This lab is the
-course's evidence for that indicator; its task is a reinforcement-learning one rather than the agent that
-document describes. The 0 / 50 / 70 / 90 % reading of marks is still awaiting the coordinator's confirmation.
-
-There is **no bonus** for extensions.
-
-## AI use
-
-AI tools, including coding agents, are allowed. Declare them in the last section of `DESIGN.md`: which tools,
-for what, and which parts of the repository they produced. You must be able to explain every line you submit,
-and every number you quote must be one your own program printed. The rules are on the course's AI use policy
-page in Canvas.
-
-## Glossary
-
-- **Checkpoint**: a file holding everything a program needs to continue later as if it had never stopped.
-- **Session**: one run of the program, from start to exit.
-- **Deterministic**: the same inputs give the same outputs.
-- **CI** (continuous integration): a service that runs your tests automatically on every push.
-- **Pinned dependency**: a library recorded with its exact version.
-
-## Files in this template
-
-| File | What it is |
-|---|---|
-| `README.md` | The assignment (replace it with your own README) |
-| `DESIGN.md` | The template you fill in |
-| `lab08_core.py` | The shop, the three routes, the checks (supplied) |
-| `.gitignore` | Keeps environments and caches out of the history |
+- Run the commands from the repository root: the package is not installed, and
+  `python -m shoplearn` finds `shoplearn/` and `lab08_core.py` in the current folder.
+- Bit-for-bit resume is promised for the pinned numpy version. Another numpy version could
+  produce a different random stream.
+- Two processes that write the same `--out` file at the same time are not detected: the last
+  one wins (see `DESIGN.md`, section 3).
+- The shop itself is fixed (capacity 10, 100-day episodes, the demand of Lab 07); only the fee
+  can be changed.
